@@ -203,7 +203,7 @@ function plan(quiet){
   const seq=[];
   // bairros da colinha na ordem; os outros entram onde ficam mais perto do caminho
   const ins=known.slice();
-  for(const b of others){const c=cen(b);if(!c||!ins.length){ins.push(b);continue}let bi=ins.length,bd=1e9;for(let i=0;i<=ins.length;i++){const a=i>0?cen(ins[i-1]):cur,z=i<ins.length?cen(ins[i]):null;const d=(a?hav(a,c):0)+(z?hav(c,z):0)-(a&&z?hav(a,z):0);if(d<bd){bd=d;bi=i}}ins.splice(bi,0,b)}
+  for(const b of others){const c=cen(b);if(!c||!ins.length){ins.push(b);continue}let bi=ins.length,bd=1e9;for(let i=known.length?1:0;i<=ins.length;i++){const a=i>0?cen(ins[i-1]):cur,z=i<ins.length?cen(ins[i]):null;const d=(a?hav(a,c):0)+(z?hav(c,z):0)-(a&&z?hav(a,z):0);if(d<bd){bd=d;bi=i}}ins.splice(bi,0,b)}
   ins.forEach((b,gi)=>{const g=groups[b],pts=g.filter(has),no=g.filter(s=>!has(s));const nc=gi+1<ins.length?cen(ins[gi+1]):null;const o=orderGroup(pts,cur,nc);for(const i of o)out.push(pts[i]);if(o.length)cur=pts[o[o.length-1]];out.push(...no)});
   S.stops=fin.concat(out);save();render();lastRoute.key='';drawRoute();
   if(!quiet)toast('Rota recalculada.');
