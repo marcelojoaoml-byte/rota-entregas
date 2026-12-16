@@ -262,7 +262,7 @@ function checkArrive(){const nx=S.stops.find(s=>s.status==='pend');const near=po
 // ---------- navegacao ----------
 const exact=s=>has(s)&&(s.prec==='manual'||s.prec==='informada');
 const navQ=s=>exact(s)?s.lat+','+s.lon:cleanStreet(s.end)+(s.bairro?', '+s.bairro:'')+', '+S.cidade;
-const gmSearch=s=>'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(cleanStreet(s.end)+(s.bairro?', '+s.bairro:'')+', '+S.cidade);
+const gmSearch=s=>'https://www.google.com/maps/search/'+encodeURIComponent(cleanStreet(s.end).replace(/,\s*(\d+)\s*$/,' número $1')+(s.bairro?', '+s.bairro:'')+', '+S.cidade)+'/@-6.07,-49.90,14z';
 const gm=s=>'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(navQ(s));
 const wz=s=>exact(s)?'https://waze.com/ul?ll='+s.lat+','+s.lon+'&navigate=yes':'https://waze.com/ul?q='+encodeURIComponent(navQ(s))+'&navigate=yes';
 
