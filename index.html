@@ -136,7 +136,7 @@ function mkStop(o){
   const end=String(o.end||o.endereco||'').replace(/\s*\/\s*-+\s*$/,'').replace(/\s+/g,' ').trim();
   let bai=o.bairro||'';if(!bai){const m=end.split('/');bai=bairroOf(m.length>1?m.slice(1).join(' '):end)||bairroOf(end)}
   else bai=bairroOf(bai)||bai;
-  return {id:uid(),nomes:[o.nome||''].filter(Boolean),pacotes:[{n:o.n||'',nome:o.nome||'',awb:o.awb||''}],end,bairro:bai,status:'pend',lat:o.lat??null,lon:o.lon??null,prec:o.lat!=null?'informada':''};
+  return {id:uid(),nomes:[o.nome||''].filter(Boolean),pacotes:[{n:o.n||'',nome:o.nome||'',awb:o.awb||''}],end,bairro:bai,status:'pend',lat:o.lat??null,lon:o.lon??null,prec:o.lat!=null?(o.prec||'informada'):''};
 }
 const keyOf=s=>norm(s.end.split('/')[0]).replace(/\b(rua|avenida|av|r|n|s n|sn|ap \d+)\b/g,'').replace(/\s+/g,' ').trim();
 function addItems(items,replace){
@@ -262,6 +262,7 @@ function checkArrive(){const nx=S.stops.find(s=>s.status==='pend');const near=po
 // ---------- navegacao ----------
 const exact=s=>has(s)&&(s.prec==='manual'||s.prec==='informada');
 const navQ=s=>exact(s)?s.lat+','+s.lon:cleanStreet(s.end)+(s.bairro?', '+s.bairro:'')+', '+S.cidade;
+const gmSearch=s=>'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(cleanStreet(s.end)+(s.bairro?', '+s.bairro:'')+', '+S.cidade);
 const gm=s=>'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(navQ(s));
 const wz=s=>exact(s)?'https://waze.com/ul?ll='+s.lat+','+s.lon+'&navigate=yes':'https://waze.com/ul?q='+encodeURIComponent(navQ(s))+'&navigate=yes';
 
@@ -285,7 +286,7 @@ function render(){
   for(const s of S.stops){n++;const b=s.status==='pend'?(s.bairro||'Sem bairro'):'Finalizadas';
     if(b!==lb){gc++;const cnt=S.stops.filter(x=>(x.status==='pend'?(x.bairro||'Sem bairro'):'Finalizadas')===b).length;h+='<div class="grp"><span class="pin '+(b==='Finalizadas'?'done':'pend')+'" style="width:14px;height:14px;border:0"></span>'+esc(b)+' · '+cnt+'</div>';lb=b}
     h+='<div class="it '+s.status+'"><div class="n">'+n+'</div><div class="t" data-a="show" data-id="'+s.id+'"><b>'+esc(s.nomes.join(', ')||'Entrega')+(s.pacotes.length>1?' ('+s.pacotes.length+' pacotes)':'')+'</b><small>'+esc(s.end)+(s.baiAuto?' · bairro provável':'')+(!has(s)?' · não achado no mapa':s.prec==='bairro'?' · posição pelo bairro':'')+'</small></div><div>'+
-      (s.status==='pend'?'<button data-a="edit" data-id="'+s.id+'">Editar</button> <button class="ok" data-a="done" data-id="'+s.id+'">Entregue</button>':'<button data-a="reopen" data-id="'+s.id+'">Voltar</button>')+'</div></div>'+(editId===s.id?'<div class="ed"><label>Endereço</label><input id="eEnd" value="'+esc(s.end)+'"><label>Bairro</label><input id="eBai" list="bais" value="'+esc(s.bairro)+'"><label>Coordenadas (opcional: cole do Google Maps, ex. -6.07, -49.90)</label><input id="eLL" inputmode="decimal" value="'+(has(s)&&s.prec==='manual'?s.lat+', '+s.lon:'')+'"><div class="row"><button class="pri" data-a="save" data-id="'+s.id+'">Salvar e recalcular</button><button data-a="cancel" data-id="'+s.id+'">Cancelar</button></div></div>':'')}
+      (s.status==='pend'?'<a class="btn" style="min-height:38px;padding:4px 10px;font-size:13px" href="'+esc(gmSearch(s))+'" target="_blank" rel="noopener">Ver no Maps</a> <button data-a="edit" data-id="'+s.id+'">Editar</button> <button class="ok" data-a="done" data-id="'+s.id+'">Entregue</button>':'<button data-a="reopen" data-id="'+s.id+'">Voltar</button>')+'</div></div>'+(editId===s.id?'<div class="ed"><label>Endereço</label><input id="eEnd" value="'+esc(s.end)+'"><label>Bairro</label><input id="eBai" list="bais" value="'+esc(s.bairro)+'"><label>Posição exata (opcional): cole o link do Google Maps ou as coordenadas, ex. -6.07, -49.90</label><input id="eLL" inputmode="decimal" value="'+(has(s)&&s.prec==='manual'?s.lat+', '+s.lon:'')+'"><div class="row"><button class="pri" data-a="save" data-id="'+s.id+'">Salvar e recalcular</button><button data-a="cancel" data-id="'+s.id+'">Cancelar</button></div></div>':'')}
   $('list').innerHTML=h||'<p class="note">Nenhuma entrega ainda.</p>';
   $('bais').innerHTML=[...new Set([...S.ordem,...KNOWN])].map(b=>'<option value="'+esc(b)+'">').join('');
   $('ordem').value=S.ordem.join('\n');$('cidade').value=S.cidade;$('kml').value=S.kml;
@@ -296,7 +297,7 @@ function act(a,id){
   if(a==='show'){if(has(s)){map.setView([s.lat,s.lon],17);follow=false}return}
   if(a==='edit'){editId=s.id;render();return}
   if(a==='cancel'){editId=null;render();return}
-  if(a==='save'){push();const e=$('eEnd').value.trim(),b=$('eBai').value.trim(),m=$('eLL').value.match(/(-?\d{1,2}[.,]\d+)\s*[,; ]\s*(-?\d{1,3}[.,]\d+)/);
+  if(a==='save'){push();const e=$('eEnd').value.trim(),b=$('eBai').value.trim(),llv=$('eLL').value.replace(/.*!3d(-?[\d.]+)!4d(-?[\d.]+).*/,'$1,$2'),m=llv.match(/(-?\d{1,2}[.,]\d+)\s*[,; ]\s*(-?\d{1,3}[.,]\d+)/);
     if(e)s.end=e;s.bairro=b?(bairroOf(b)||b):'';s.baiAuto=false;editId=null;
     if(m){s.lat=+m[1].replace(',','.');s.lon=+m[2].replace(',','.');s.prec='manual';s.tried=true;save();plan(true);toast('Entrega corrigida.',true)}
     else{s.lat=s.lon=null;s.prec='';s.tried=false;save();render();geocodeAll().then(()=>{plan(true);toast('Entrega corrigida.',true)})}
