@@ -85,13 +85,15 @@ label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
 <div id="sheet">
 <div id="tabs"><button data-t="rota" class="on">Rota</button><button data-t="lista">Lista</button><button data-t="add">Adicionar</button><button data-t="cfg">Ajustes</button></div>
 <div class="pane on" id="p-rota">
+<div id="startBox"><label for="from" style="font-weight:800;color:inherit">🚗 Saindo de onde?</label><select id="from"></select>
+<input id="fromEnd" autocomplete="off" placeholder="Digite o endereço (ex.: Rua X, 10, Nova Carajás) ou cole o link do Google Maps" style="display:none;margin-top:6px">
+<label for="first">Começar por qual bairro?</label><select id="first"></select>
+<p class="note" id="fromTxt"></p>
+<div class="row"><button id="bPlan" class="pri">Calcular a ordem das entregas</button><button id="bGps">Ligar GPS</button></div></div>
 <div id="arrive">Você chegou na entrega</div>
 <div id="next"><div class="tag" id="nTag">Próxima entrega</div><div class="nm" id="nNm">Sem entregas</div><div class="ad" id="nAd">Adicione as entregas na aba Adicionar.</div><div class="mt" id="nMt"></div>
 <div class="row" id="nActs"></div></div>
 <div id="stats"></div>
-<div id="startBox"><label for="first">Começar por qual bairro?</label><select id="first"></select>
-<p class="note" id="fromTxt"></p></div>
-<div class="row"><button id="bPlan" class="pri">Recalcular daqui</button><button id="bGps">Ligar GPS</button></div>
 <p class="note" id="geoMsg"></p>
 </div>
 <div class="pane" id="p-lista"><input id="busca" type="search" placeholder="🔍 Buscar: nome, rua, nº do manifesto ou código" autocomplete="off" style="margin:4px 0 10px;font-size:17px"><p class="note" id="buscaMsg" style="margin-top:-6px"></p><details id="loadBox"><summary>🚚 Arrumar o carro na ordem da rota</summary><div id="load"></div></details><div id="list"></div></div>
@@ -240,12 +242,19 @@ function improve(o,D,st){
   return best;
 }
 let planBusy=false;
+const PLACES={'nc':{label:'Nova Carajás',lat:-6.0905,lon:-49.8497}};
+function bairroPt(b){const l=S.stops.filter(x=>has(x)&&(x.bairro||'')===b);if(!l.length)return null;return{lat:l.reduce((a,x)=>a+x.lat,0)/l.length,lon:l.reduce((a,x)=>a+x.lon,0)/l.length,label:b}}
+function fromPoint(){const f=S.from||'gps';if(f==='gps')return null;if(PLACES[f])return PLACES[f];if(f==='base')return has(S.base)?{lat:S.base.lat,lon:S.base.lon,label:'ponto salvo'}:null;if(f==='end')return S.fromPt&&has(S.fromPt)?S.fromPt:null;if(f.startsWith('b:'))return bairroPt(f.slice(2));return null}
+async function resolveFromEnd(){const t=$('fromEnd').value.trim();if(!t)return false;const v=t.replace(/.*!3d(-?[\d.]+)!4d(-?[\d.]+).*/,'$1,$2'),m=v.match(/(-?\d{1,2}[.,]\d+)\s*[,; ]\s*(-?\d{1,3}[.,]\d+)/);
+  if(m){S.fromPt={lat:+m[1].replace(',','.'),lon:+m[2].replace(',','.'),label:t.length<60?t:'ponto do Google Maps'};save();return true}
+  try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=br&bounded=1&viewbox='+VIEW+'&q='+encodeURIComponent(t+', Parauapebas, PA'));const j=await r.json();if(j[0]){S.fromPt={lat:+j[0].lat,lon:+j[0].lon,label:t};save();return true}}catch(e){}
+  toast('Não achei esse endereço. Tente com o bairro, ou cole o link do Google Maps.');return false}
 async function plan(quiet){
   if(planBusy)return;planBusy=true;
   try{
   const fin=S.stops.filter(s=>s.status!=='pend'),pend=S.stops.filter(s=>s.status==='pend');
   const P=pend.filter(has),no=pend.filter(s=>!has(s));
-  const start=pos?{lat:pos.lat,lon:pos.lon}:(has(S.base)?{lat:S.base.lat,lon:S.base.lon}:null);
+  const fp=fromPoint();const start=fp?{lat:fp.lat,lon:fp.lon}:pos?{lat:pos.lat,lon:pos.lon}:(has(S.base)?{lat:S.base.lat,lon:S.base.lon}:null);
   const nodes=(start?[start]:[]).concat(P),off=start?1:0,st=start?0:-1;
   if(!quiet)$('geoMsg').textContent='Calculando a melhor ordem pelas ruas…';
   const M=await matrix(nodes),D=M.d;
@@ -374,7 +383,8 @@ function render(){
   $('bais').innerHTML=[...new Set([...S.ordem,...KNOWN])].map(b=>'<option value="'+esc(b)+'">').join('');
   {const pb=[...new Set(S.stops.filter(x=>x.status==='pend').map(x=>x.bairro||'Sem bairro'))];const sorted=[...pb].sort((a,b)=>gIndex(a)-gIndex(b));
    $('first').innerHTML='<option value="auto">O mais perto de onde estou</option>'+sorted.map(b=>'<option value="'+esc(b)+'">'+esc(b)+'</option>').join('');$('first').value=S.first&&pb.includes(S.first)?S.first:'auto';
-   $('fromTxt').textContent=(pos?'Saindo de onde você está agora (GPS).':has(S.base)?'Saindo do ponto de partida salvo nos Ajustes.':'Ligue o GPS para a rota sair de onde você está.')+(S.lastFirst&&pb.length?' Primeiro bairro: '+S.lastFirst+'.':'');
+   {const f=S.from||'gps';$('from').innerHTML='<option value="gps">📍 Minha posição agora (GPS)</option><option value="nc">Nova Carajás</option>'+sorted.filter(b=>b!=='Sem bairro'&&norm(b)!=='nova carajas').map(b=>'<option value="b:'+esc(b)+'">Bairro '+esc(b)+'</option>').join('')+(has(S.base)?'<option value="base">Ponto salvo nos Ajustes</option>':'')+'<option value="end">✏️ Outro endereço…</option>';$('from').value=[...$('from').options].some(o=>o.value===f)?f:'gps';$('fromEnd').style.display=$('from').value==='end'?'':'none';if(S.fromPt&&document.activeElement!==$('fromEnd'))$('fromEnd').value=S.fromPt.label||''}
+   {const fp=fromPoint();$('fromTxt').textContent=(fp?'A ordem vai começar saindo de: '+fp.label+'.':pos?'Saindo de onde você está agora (GPS).':has(S.base)?'Saindo do ponto de partida salvo nos Ajustes.':'Ligue o GPS para a rota sair de onde você está.')+(S.lastFirst&&pb.length?' Primeiro bairro: '+S.lastFirst+'.':'')}
    $('startBox').style.display=pb.length?'':'none';$('base').value=has(S.base)?S.base.lat+', '+S.base.lon:''}
   $('ordem').value=S.ordem.join('\n');$('colinha').checked=!!S.colinha;$('cidade').value=S.cidade;$('kml').value=S.kml;
   drawMap();renderStats();checkArrive();
@@ -400,7 +410,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)
 document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+b.dataset.t))}));
 $('bGps').addEventListener('click',gpsOn);
 $('first').addEventListener('change',e=>{S.first=e.target.value;save()});
-$('bPlan').addEventListener('click',()=>{if(S.stops.some(z=>z.carregado&&z.status==='pend')&&!confirm('Você já marcou pacotes no carro. Recalcular pode mudar os números das paradas. Recalcular mesmo assim?'))return;S.first=$('first').value;S.stops.forEach(s=>{if(!has(s))s.tried=false});if(!pos&&navigator.geolocation&&watchId==null){planOnFix=true;gpsOn();toast('Pegando sua posição no GPS…');return}geocodeAll().then(()=>plan())});
+$('from').addEventListener('change',e=>{S.from=e.target.value;save();render();if(S.from==='end')$('fromEnd').focus()});
+$('fromEnd').addEventListener('change',()=>resolveFromEnd().then(ok=>ok&&render()));
+$('bPlan').addEventListener('click',()=>{if(S.stops.some(z=>z.carregado&&z.status==='pend')&&!confirm('Você já marcou pacotes no carro. Recalcular pode mudar os números das paradas. Recalcular mesmo assim?'))return;S.first=$('first').value;S.stops.forEach(s=>{if(!has(s))s.tried=false});if((S.from||'gps')==='end'&&!(S.fromPt&&has(S.fromPt))){resolveFromEnd().then(ok=>{if(ok){render();plan()}});return}if(!fromPoint()&&!pos&&navigator.geolocation&&watchId==null){planOnFix=true;gpsOn();toast('Pegando sua posição no GPS…');return}geocodeAll().then(()=>plan())});
 $('bFollow').addEventListener('click',()=>{follow=true;$('bFollow').style.background='#ffd400';if(pos)map.setView([pos.lat,pos.lon],17);else gpsOn()});
 $('bAll').addEventListener('click',()=>{follow=false;$('bFollow').style.background='#fff';fitAll()});
 $('tUndo').addEventListener('click',()=>{const u=undo.pop();if(u){S.stops=JSON.parse(u);save();render();lastRoute.key='';drawRoute()}$('toast').style.display='none'});
