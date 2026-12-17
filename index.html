@@ -455,7 +455,7 @@ $('wNext').addEventListener('click',async()=>{S.from=$('wFrom').value;if(S.from=
   $('wz1').style.display='none';$('wz2').style.display=''});
 $('wSim').addEventListener('click',()=>{wizClose();S.needStart=false;save();follow=true;$('bFollow').style.background='#ffd400';
   document.querySelector('#tabs button[data-t="rota"]').click();gpsOn();if(pos)map.setView([pos.lat,pos.lon],17);toast('Boa entrega! Siga a próxima parada.',true);window.scrollTo(0,0)});
-$('wNao').addEventListener('click',async()=>{wizClose();S.needStart=false;S.stops.forEach(x=>delete x.carregado);save();
+$('wNao').addEventListener('click',async()=>{const c=S.stops.filter(x=>x.carregado&&x.status==='pend').length;if(c&&!confirm('Você já marcou '+c+' paradas na lista do carro. Responder Não refaz a ordem, muda os números e apaga essas marcações. Continuar?'))return;wizClose();S.needStart=false;S.stops.forEach(x=>delete x.carregado);save();
   const fp=fromPoint();if(!fp&&!pos){if(navigator.geolocation){planOnFix=true;gpsOn();toast('Pegando sua posição no GPS…')}}else{await geocodeAll();await plan()}
   document.querySelector('#tabs button[data-t="lista"]').click();$('loadBox').open=true;$('loadBox').scrollIntoView({behavior:'smooth'});
   toast('Arrume o carro seguindo esta lista. Quando terminar, toque em ▶ Iniciar rota e responda Sim.',true)});

@@ -1,4 +1,4 @@
-const V='rota-v11';
+const V='rota-v12';
 const SHELL=['./','./index.html','./manifest.json','./vendor/leaflet.js','./vendor/leaflet.css','./icon-192.png','./icon-512.png'];
 const TILES='rota-tiles';
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
