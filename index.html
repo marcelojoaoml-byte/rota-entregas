@@ -495,6 +495,10 @@ async function saveTiles(manual){
 }
 $('bTiles').addEventListener('click',()=>{$('tileMsg').textContent='Salvando mapa…';saveTiles(true)});
 render();setTimeout(fitAll,50);checkImport();
+// correções enviadas pelo Claude (aplicadas uma vez, sem mudar a ordem nem as marcações)
+{const FIX=[{id:'d1217-m50',n:'50',rua:/n[ií]quel/i,out:true}];S.fixes=S.fixes||[];let mudou=0;
+ for(const f of FIX){if(S.fixes.includes(f.id)||Date.now()>Date.parse('2026-12-18T03:00:00Z'))continue;for(const x of S.stops){if(x.status==='pend'&&x.pacotes.some(p=>String(p.n)===f.n)&&f.rua.test(x.end)&&x.pacotes.length===1){x.status='fail';x.out=true;x.at=Date.now();mudou++}}S.fixes.push(f.id)}
+ if(mudou){save();render();setTimeout(()=>toast('Atualizado: pacote do manifesto nº 50 (Rua do Níquel) tirado da rota. Agora são 49 pacotes. Os números e as marcações do carro não mudaram.'),800)}}
 if(S.stops.some(s=>!has(s)&&!s.tried))geocodeAll().then(()=>plan(true));else drawRoute();
 if(navigator.permissions)navigator.permissions.query({name:'geolocation'}).then(p=>{if(p.state==='granted')gpsOn()}).catch(()=>{});
 }
