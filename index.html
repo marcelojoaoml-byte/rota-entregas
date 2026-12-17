@@ -85,6 +85,7 @@ label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
 <div id="sheet">
 <div id="tabs"><button data-t="rota" class="on">Rota</button><button data-t="lista">Lista</button><button data-t="add">Adicionar</button><button data-t="cfg">Ajustes</button></div>
 <div class="pane on" id="p-rota">
+<button id="bStart" class="pri" style="width:100%;min-height:58px;font-size:20px;margin:2px 0 10px;background:#16a34a;color:#fff;border:0">▶ Iniciar rota</button>
 <div id="startBox"><label for="from" style="font-weight:800;color:inherit">🚗 Saindo de onde?</label><select id="from"></select>
 <input id="fromEnd" autocomplete="off" placeholder="Digite o endereço (ex.: Rua X, 10, Nova Carajás) ou cole o link do Google Maps" style="display:none;margin-top:6px">
 <label for="first">Começar por qual bairro?</label><select id="first"></select>
@@ -120,6 +121,16 @@ label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
 <p class="note">Os dados ficam só neste celular. Mapa © colaboradores do OpenStreetMap. Endereços localizados pelo Nominatim (OpenStreetMap); trajeto pelas ruas pelo OSRM.</p>
 </div>
 </div>
+<div id="wiz" style="display:none;position:fixed;inset:0;background:#000a;z-index:3000;align-items:center;justify-content:center;padding:16px">
+<div style="background:var(--bg);color:var(--ink);border-radius:16px;padding:18px;max-width:440px;width:100%;box-shadow:0 10px 40px #0008">
+<div id="wz1"><div style="font-size:21px;font-weight:800;margin-bottom:8px">1. De onde você vai sair?</div><select id="wFrom"></select>
+<input id="wEnd" autocomplete="off" placeholder="Digite o endereço ou cole o link do Google Maps" style="display:none;margin-top:8px">
+<div class="row" style="margin-top:12px"><button class="pri" id="wNext">Próximo</button><button id="wCancel">Cancelar</button></div></div>
+<div id="wz2" style="display:none"><div style="font-size:21px;font-weight:800;margin-bottom:6px">2. Você já organizou o carro?</div><p class="note" id="wInfo" style="margin:0 0 12px"></p>
+<div class="row"><button class="pri" id="wSim" style="background:#16a34a;color:#fff;border:0;min-height:54px;font-size:18px">Sim, já organizei</button><button id="wNao" style="min-height:54px;font-size:18px">Não</button></div>
+<p class="note" style="margin-top:10px"><b>Sim:</b> mantém a ordem e os números de agora e começa a rota com o GPS.<br><b>Não:</b> calcula a melhor ordem saindo desse lugar e abre a lista para arrumar o carro.</p>
+<div class="row"><button id="wBack">Voltar</button></div></div>
+</div></div>
 <div id="toast" role="status"><span id="tMsg"></span><button id="tUndo">Desfazer</button></div>
 <script src="vendor/leaflet.js"></script>
 <script>
@@ -163,7 +174,7 @@ function addItems(items,replace){
     if(ex){ex.pacotes.push(...s.pacotes);for(const nm of s.nomes)if(!ex.nomes.some(z=>norm(z)===norm(nm)))ex.nomes.push(nm);merged++}else{S.stops.push(s);add++}}
   save();render();
   toast(add+' parada(s) adicionadas'+(merged?', '+merged+' pacote(s) juntados no mesmo endereço':'')+'.',true);
-  geocodeAll().then(()=>plan(true));
+  geocodeAll().then(()=>plan(true)).then(()=>{if(replace)setTimeout(wizOpen,600)});
 }
 function parseBulk(t){
   t=t.trim();if(!t)return[];
@@ -430,6 +441,24 @@ function filtra(){const q=norm($('busca').value||'').trim();const t=q.split(/\s+
 $('busca').addEventListener('input',filtra);
 $('load').addEventListener('change',e=>{const id=e.target.dataset.load;if(!id)return;const x=S.stops.find(z=>z.id===id);if(x){x.carregado=e.target.checked;save();render()}});
 $('load').addEventListener('click',e=>{if(e.target.dataset.loadclr){S.stops.forEach(x=>delete x.carregado);save();render()}});
+
+function wizOpen(){const pd=S.stops.filter(x=>x.status==='pend');if(!pd.length)return toast('Não há entregas pendentes. Adicione as entregas primeiro.');
+  render();$('wFrom').innerHTML=$('from').innerHTML;$('wFrom').value=$('from').value;$('wEnd').value=$('fromEnd').value;$('wEnd').style.display=$('wFrom').value==='end'?'':'none';
+  $('wz1').style.display='';$('wz2').style.display='none';$('wiz').style.display='flex'}
+function wizClose(){$('wiz').style.display='none'}
+$('bStart').addEventListener('click',wizOpen);
+$('wCancel').addEventListener('click',wizClose);$('wBack').addEventListener('click',()=>{$('wz1').style.display='';$('wz2').style.display='none'});
+$('wFrom').addEventListener('change',()=>{$('wEnd').style.display=$('wFrom').value==='end'?'':'none';if($('wFrom').value==='end')$('wEnd').focus()});
+$('wNext').addEventListener('click',async()=>{S.from=$('wFrom').value;if(S.from==='end'){$('fromEnd').value=$('wEnd').value;if(!await resolveFromEnd())return}save();render();
+  const pd=S.stops.filter(x=>x.status==='pend'),c=pd.filter(x=>x.carregado).length,fp=fromPoint();
+  $('wInfo').textContent='Saindo de: '+(fp?fp.label:'sua posição no GPS')+'. '+(c?'Você já marcou '+c+' de '+pd.length+' paradas na lista do carro.':'Nenhuma parada marcada na lista do carro ainda.');
+  $('wz1').style.display='none';$('wz2').style.display=''});
+$('wSim').addEventListener('click',()=>{wizClose();S.needStart=false;save();follow=true;$('bFollow').style.background='#ffd400';
+  document.querySelector('#tabs button[data-t="rota"]').click();gpsOn();if(pos)map.setView([pos.lat,pos.lon],17);toast('Boa entrega! Siga a próxima parada.',true);window.scrollTo(0,0)});
+$('wNao').addEventListener('click',async()=>{wizClose();S.needStart=false;S.stops.forEach(x=>delete x.carregado);save();
+  const fp=fromPoint();if(!fp&&!pos){if(navigator.geolocation){planOnFix=true;gpsOn();toast('Pegando sua posição no GPS…')}}else{await geocodeAll();await plan()}
+  document.querySelector('#tabs button[data-t="lista"]').click();$('loadBox').open=true;$('loadBox').scrollIntoView({behavior:'smooth'});
+  toast('Arrume o carro seguindo esta lista. Quando terminar, toque em ▶ Iniciar rota e responda Sim.',true)});
 $('bClearDone').addEventListener('click',()=>{push();S.stops=S.stops.filter(s=>s.status==='pend');save();render();toast('Entregues tiradas da lista.',true)});
 $('bClear').addEventListener('click',()=>{push();S.stops=[];S.trail=[];save();render();drawRoute();toast('Tudo apagado.',true)});
 
