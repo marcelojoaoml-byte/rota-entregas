@@ -6,6 +6,10 @@
 <meta name="theme-color" content="#ffd400">
 <title>Rota de entregas</title>
 <link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Entregas">
 <link rel="stylesheet" href="vendor/leaflet.css">
 <style>
 :root{--sign:#ffd400;--ink:#111;--bg:#fff;--mut:#5b5b5b;--line:#e5e5e5;--go:#16a34a;--done:#dc2626;--road:#2563eb}
@@ -67,7 +71,7 @@ label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
 </style>
 </head>
 <body>
-<header><h1>Rota de entregas</h1><span id="gps">GPS desligado</span></header>
+<header><h1>Rota de entregas</h1><span id="net" style="display:none;font-size:13px;font-weight:700;padding:4px 8px;border-radius:20px;background:#b45309;color:#fff">Sem internet</span><span id="gps">GPS desligado</span></header>
 <div id="imp"><b id="impT"></b><div class="row"><button class="pri" id="impY">Carregar</button><button id="impN">Agora não</button></div></div>
 <div id="wrap"><div id="map" style="flex:1"></div>
 <button class="mapbtn" id="bFollow" style="bottom:66px" aria-label="Seguir minha posição">◎</button>
@@ -91,7 +95,7 @@ label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
 <label for="aBai">Bairro</label><input id="aBai" list="bais" autocomplete="off"><datalist id="bais"></datalist>
 <div class="row"><button class="pri" id="bAdd">Adicionar entrega</button></div>
 <label for="bulk">Ou cole uma lista: uma entrega por linha, no formato nome ; endereço ; bairro</label>
-<textarea id="bulk" placeholder="Maria ; Rua Apiaká, 5 ; Parque dos Carajás"></textarea>
+<textarea id="bulk" placeholder="Maria ; Rua Apiaká, 5 ; Parque dos Carajás&#10;(ou cole aqui o link copiado da página do Claude)"></textarea>
 <div class="row"><button id="bBulk">Adicionar lista</button><button id="bReplace">Trocar pela lista (novo dia)</button></div>
 <p class="note">Para ler as fotos ou o PDF do manifesto, use o leitor no Claude. Ele manda as entregas para cá com um toque.</p>
 </div>
@@ -102,6 +106,7 @@ label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
 <label for="base">Ponto de partida quando o GPS está desligado (cole o link do Google Maps ou as coordenadas)</label><input id="base" placeholder="Ex.: -6.0905, -49.8497">
 <label for="kml">Consumo do veículo (km por litro)</label><input id="kml" type="number" inputmode="decimal" min="3" max="60" step="0.5">
 <div class="row"><button class="pri" id="bSaveCfg">Salvar e recalcular</button></div>
+<div class="row"><button id="bTiles">Salvar mapa da rota para usar sem sinal</button></div><p class="note" id="tileMsg"></p>
 <div class="row"><button id="bTrail">Apagar trajeto percorrido</button><button id="bClearDone">Tirar entregues</button><button id="bClear">Apagar tudo</button></div>
 <p class="note">Os dados ficam só neste celular. Mapa © colaboradores do OpenStreetMap. Endereços localizados pelo Nominatim (OpenStreetMap); trajeto pelas ruas pelo OSRM.</p>
 </div>
@@ -182,7 +187,7 @@ async function geocodeAll(){
     for(const s of S.stops)if(!s.bairro&&has(s)){let b=null,bd=2;for(const o of S.stops)if(o!==s&&o.bairro&&has(o)){const d=hav(s,o);if(d<bd){bd=d;b=o}}if(b){s.bairro=b.bairro;s.baiAuto=true}}
     const miss=S.stops.filter(s=>!has(s)).length;
     $('geoMsg').innerHTML=!net?'<span class="warn">Sem internet para localizar os endereços.</span> Tente de novo em Recalcular rota.':miss?'<span class="warn">'+miss+' endereço(s) não achados no mapa.</span> Eles ficam no fim do bairro; a navegação usa o endereço escrito.':'Endereços localizados. Os que estão só pela rua ou pelo bairro ficam marcados na lista.';
-  }finally{geoBusy=false;save();render()}
+  }finally{geoBusy=false;save();render();setTimeout(()=>saveTiles(false),1500)}
 }
 
 // ---------- rota ----------
@@ -331,8 +336,9 @@ $('bFollow').addEventListener('click',()=>{follow=true;$('bFollow').style.backgr
 $('bAll').addEventListener('click',()=>{follow=false;$('bFollow').style.background='#fff';fitAll()});
 $('tUndo').addEventListener('click',()=>{const u=undo.pop();if(u){S.stops=JSON.parse(u);save();render();lastRoute.key='';drawRoute()}$('toast').style.display='none'});
 $('bAdd').addEventListener('click',()=>{const e=$('aEnd').value.trim();if(!e){toast('Escreva o endereço.');return}addItems([{nome:$('aNome').value.trim(),end:e,bairro:$('aBai').value.trim()}]);$('aNome').value=$('aEnd').value='';});
-$('bBulk').addEventListener('click',()=>{const it=parseBulk($('bulk').value);if(!it.length)return toast('Cole pelo menos uma linha.');addItems(it);$('bulk').value=''});
-$('bReplace').addEventListener('click',()=>{const it=parseBulk($('bulk').value);if(!it.length)return toast('Cole a lista do dia primeiro.');addItems(it,true);$('bulk').value=''});
+async function linkImport(){const t=$('bulk').value.trim();const i=t.indexOf('#d=');if(i<0)return false;try{const d=await decodeHash(t.slice(i).split(/\s/)[0]);const items=d.itens||d;if(d.ordem&&d.ordem.length)S.ordem=d.ordem;if(d.cidade)S.cidade=d.cidade;$('bulk').value='';addItems(items,true);return true}catch(e){toast('Não consegui ler esse link.');return true}}
+$('bBulk').addEventListener('click',async()=>{if(await linkImport())return;const it=parseBulk($('bulk').value);if(!it.length)return toast('Cole pelo menos uma linha.');addItems(it);$('bulk').value=''});
+$('bReplace').addEventListener('click',async()=>{if(await linkImport())return;const it=parseBulk($('bulk').value);if(!it.length)return toast('Cole a lista do dia primeiro.');addItems(it,true);$('bulk').value=''});
 $('bSaveCfg').addEventListener('click',()=>{S.ordem=$('ordem').value.split('\n').map(x=>x.trim()).filter(Boolean);S.cidade=$('cidade').value.trim()||'Parauapebas, PA';S.kml=+$('kml').value||10;{const v=$('base').value.replace(/.*!3d(-?[\d.]+)!4d(-?[\d.]+).*/,'$1,$2'),m=v.match(/(-?\d{1,2}[.,]\d+)\s*[,; ]\s*(-?\d{1,3}[.,]\d+)/);S.base=m?{lat:+m[1].replace(',','.'),lon:+m[2].replace(',','.')}:null}S.stops.forEach(s=>{if(s.baiAuto)return;const b=bairroOf(s.bairro);if(b)s.bairro=b});save();plan()});
 $('bTrail').addEventListener('click',()=>{S.trail=[];save();drawMap();renderStats();toast('Trajeto apagado.')});
 $('bClearDone').addEventListener('click',()=>{push();S.stops=S.stops.filter(s=>s.status==='pend');save();render();toast('Entregues tiradas da lista.',true)});
@@ -352,6 +358,24 @@ async function checkImport(){
     $('impN').onclick=()=>{$('imp').style.display='none';history.replaceState(null,'',location.pathname)};
   }catch(e){toast('Não consegui ler o link das entregas.')}
 }
+// ---------- sem internet ----------
+function netUI(){$('net').style.display=navigator.onLine?'none':'inline-block'}
+addEventListener('online',()=>{netUI();lastRoute.key='';drawRoute();if(S.stops.some(s=>!has(s)&&!s.tried))geocodeAll().then(()=>plan(true))});addEventListener('offline',netUI);netUI();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+const t2xy=(lat,lon,z)=>{const n=2**z,x=Math.floor((lon+180)/360*n),r=lat*Math.PI/180,y=Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n);return[x,y]};
+let tileBusy=false;
+async function saveTiles(manual){
+  if(tileBusy||!('caches' in window)||!navigator.onLine)return;const pts=S.stops.filter(s=>s.status==='pend'&&has(s));if(!pts.length)return;
+  tileBusy=true;try{
+  const la=pts.map(p=>p.lat),lo=pts.map(p=>p.lon),pad=0.006;let a=Math.min(...la)-pad,b=Math.max(...la)+pad,c=Math.min(...lo)-pad,d=Math.max(...lo)+pad;
+  const list=[];for(let z=13;z<=16;z++){const[x1,y1]=t2xy(b,c,z),[x2,y2]=t2xy(a,d,z);for(let x=x1;x<=x2;x++)for(let y=y1;y<=y2;y++)list.push(`https://tile.openstreetmap.org/${z}/${x}/${y}.png`)}
+  const use=list.length>700?list.filter(u=>!/\/16\//.test(u)):list;
+  const cache=await caches.open('rota-tiles');let i=0,got=0;
+  for(const u of use){i++;if(!(await cache.match(u))){try{const r=await fetch(u,{mode:'cors'});if(r.ok){await cache.put(u,r);got++}}catch(e){}await sleep(60)}if(manual&&i%20===0)$('tileMsg').textContent='Salvando mapa: '+i+' de '+use.length+'…'}
+  $('tileMsg').textContent='Mapa da rota salvo no celular ('+use.length+' pedaços). Funciona sem sinal.';S.tilesFor=pts.map(p=>p.id).join(',').length;save();
+  }finally{tileBusy=false}
+}
+$('bTiles').addEventListener('click',()=>{$('tileMsg').textContent='Salvando mapa…';saveTiles(true)});
 render();setTimeout(fitAll,50);checkImport();
 if(S.stops.some(s=>!has(s)&&!s.tried))geocodeAll().then(()=>plan(true));else drawRoute();
 if(navigator.permissions)navigator.permissions.query({name:'geolocation'}).then(p=>{if(p.state==='granted')gpsOn()}).catch(()=>{});
