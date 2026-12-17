@@ -318,7 +318,7 @@ function gpsOn(){
     if(!car)car=L.marker([pos.lat,pos.lon],{icon:L.divIcon({className:'',html:'<div class="car"></div>',iconSize:[22,22],iconAnchor:[11,11]}),zIndexOffset:2000}).addTo(map);else car.setLatLng([pos.lat,pos.lon]);
     const last=S.trail[S.trail.length-1];if(pos.acc<60&&(!last||hav({lat:last[0],lon:last[1]},pos)>0.015)){S.trail.push([+pos.lat.toFixed(6),+pos.lon.toFixed(6),Date.now()]);if(S.trail.length>6000)S.trail.splice(0,1000);trailLine.addLatLng([pos.lat,pos.lon]);if(S.trail.length%5===0)save()}
     if(follow)map.setView([pos.lat,pos.lon],Math.max(map.getZoom(),16),{animate:true});
-    if((first||planOnFix)&&S.stops.some(s=>s.status==='pend')){const q=!planOnFix;planOnFix=false;plan(q)}
+    if((planOnFix||(first&&!S.planKm&&!S.stops.some(z=>z.carregado)))&&S.stops.some(s=>s.status==='pend')){const q=!planOnFix;planOnFix=false;plan(q)}
     checkArrive();drawRoute();renderStats();
   },e=>{if(planOnFix){planOnFix=false;plan()}$('gps').textContent=e.code===1?'GPS sem permissão':'GPS sem sinal';$('gps').className='';if(e.code===1){watchId=null;toast('Permita a localização para este site nas configurações do navegador.')}},{enableHighAccuracy:true,maximumAge:3000,timeout:20000});
   keepAwake();
@@ -400,7 +400,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)
 document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+b.dataset.t))}));
 $('bGps').addEventListener('click',gpsOn);
 $('first').addEventListener('change',e=>{S.first=e.target.value;save()});
-$('bPlan').addEventListener('click',()=>{S.first=$('first').value;S.stops.forEach(s=>{if(!has(s))s.tried=false});if(!pos&&navigator.geolocation&&watchId==null){planOnFix=true;gpsOn();toast('Pegando sua posição no GPS…');return}geocodeAll().then(()=>plan())});
+$('bPlan').addEventListener('click',()=>{if(S.stops.some(z=>z.carregado&&z.status==='pend')&&!confirm('Você já marcou pacotes no carro. Recalcular pode mudar os números das paradas. Recalcular mesmo assim?'))return;S.first=$('first').value;S.stops.forEach(s=>{if(!has(s))s.tried=false});if(!pos&&navigator.geolocation&&watchId==null){planOnFix=true;gpsOn();toast('Pegando sua posição no GPS…');return}geocodeAll().then(()=>plan())});
 $('bFollow').addEventListener('click',()=>{follow=true;$('bFollow').style.background='#ffd400';if(pos)map.setView([pos.lat,pos.lon],17);else gpsOn()});
 $('bAll').addEventListener('click',()=>{follow=false;$('bFollow').style.background='#fff';fitAll()});
 $('tUndo').addEventListener('click',()=>{const u=undo.pop();if(u){S.stops=JSON.parse(u);save();render();lastRoute.key='';drawRoute()}$('toast').style.display='none'});
