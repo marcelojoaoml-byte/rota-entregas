@@ -63,7 +63,7 @@ label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
 .pin.pend{background:var(--go)}.pin.done{background:var(--done)}.pin.fail{background:#6b7280}
 .pin.nx{width:38px;height:38px;line-height:34px;font-size:15px;background:var(--go);outline:4px solid #16a34a66}
 .pw{position:relative}.lbl{display:none;position:absolute;left:calc(100% + 4px);top:50%;transform:translateY(-50%);white-space:nowrap;background:#fff;color:#111;font:700 12px system-ui;padding:2px 6px;border-radius:6px;box-shadow:0 1px 3px #0006;pointer-events:none}.lbl.done{color:#dc2626;text-decoration:line-through}.showlbl .lbl{display:block}
-.car{width:22px;height:22px;border-radius:50%;background:var(--road);border:4px solid #fff;box-shadow:0 0 0 6px #2563eb44}
+.car{width:44px;height:44px;display:flex;align-items:center;justify-content:center;transition:transform .4s}.car svg{filter:drop-shadow(0 1px 3px #0008)}
 #toast{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#111;color:#fff;padding:10px 14px;border-radius:10px;display:none;z-index:999;max-width:92vw;font-size:15px}
 #toast button{min-height:34px;margin-left:8px;background:var(--sign);color:#111;border:0}
 #imp{display:none;background:var(--sign);color:#111;padding:10px 12px}
@@ -149,7 +149,7 @@ const KNOWN=['Beira Rio','Parque dos Carajás','Paraíso','Esplanada','Linha Ver
 // cidade de Parauapebas: caixa para buscas
 const VIEW='-50.10,-5.95,-49.75,-6.25';
 let S={stops:[],ordem:DEF_ORDEM.slice(),cidade:'Parauapebas, PA',kml:10,trail:[],cache:{}};
-let planOnFix=false,editId=null,undo=[],pos=null,follow=true,routeLine=null,lastRoute={at:0,key:''},arrivedId=null,wake=null;
+let heading=null,planOnFix=false,editId=null,undo=[],pos=null,follow=true,routeLine=null,lastRoute={at:0,key:''},arrivedId=null,wake=null;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const push=()=>{undo.push(JSON.stringify(S.stops));if(undo.length>25)undo.shift()};
 function toast(m,u){$('tMsg').textContent=m;$('tUndo').style.display=u?'':'none';$('toast').style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').style.display='none',4500)}
@@ -295,7 +295,7 @@ async function plan(quiet){
 // ---------- mapa ----------
 const map=L.map('map',{zoomControl:false,attributionControl:true}).setView([-6.07,-49.90],13);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
-const lyr=L.layerGroup().addTo(map),trailLine=L.polyline([],{color:'#dc2626',weight:5,opacity:.8}).addTo(map);
+const lyr=L.layerGroup().addTo(map),trailLine=L.polyline([],{color:'#dc2626',weight:5,opacity:.8});
 let car=null;
 const lblZ=()=>document.getElementById('map').classList.toggle('showlbl',map.getZoom()>=15);map.on('zoomend',lblZ);setTimeout(lblZ,0);
 map.on('dragstart',()=>{follow=false;$('bFollow').style.background='#fff'});
@@ -333,13 +333,13 @@ function gpsOn(){
   if(watchId!=null)return;
   $('gps').textContent='Procurando GPS…';
   watchId=navigator.geolocation.watchPosition(p=>{
-    const first=!pos;pos={lat:p.coords.latitude,lon:p.coords.longitude,acc:p.coords.accuracy};
+    const first=!pos,prev=pos;pos={lat:p.coords.latitude,lon:p.coords.longitude,acc:p.coords.accuracy};{let h=p.coords.heading;if((h==null||isNaN(h))&&prev&&hav(prev,pos)>0.008){const y=Math.sin((pos.lon-prev.lon)*Math.PI/180)*Math.cos(pos.lat*Math.PI/180),x=Math.cos(prev.lat*Math.PI/180)*Math.sin(pos.lat*Math.PI/180)-Math.sin(prev.lat*Math.PI/180)*Math.cos(pos.lat*Math.PI/180)*Math.cos((pos.lon-prev.lon)*Math.PI/180);h=(Math.atan2(y,x)*180/Math.PI+360)%360}if(h!=null&&!isNaN(h))heading=h}
     $('gps').textContent='GPS ±'+Math.round(pos.acc)+' m';$('gps').className='on';$('bGps').textContent='GPS ligado';$('bGps').disabled=true;
-    if(!car)car=L.marker([pos.lat,pos.lon],{icon:L.divIcon({className:'',html:'<div class="car"></div>',iconSize:[22,22],iconAnchor:[11,11]}),zIndexOffset:2000}).addTo(map);else car.setLatLng([pos.lat,pos.lon]);
+    if(!car)car=L.marker([pos.lat,pos.lon],{icon:L.divIcon({className:'',html:'<div class="car" id="carIc"><svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="#2563eb33"/><path d="M20 4 L32 34 L20 27 L8 34 Z" fill="#2563eb" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg></div>',iconSize:[44,44],iconAnchor:[22,22]}),zIndexOffset:2000}).addTo(map);else car.setLatLng([pos.lat,pos.lon]);
     const last=S.trail[S.trail.length-1];if(pos.acc<60&&(!last||hav({lat:last[0],lon:last[1]},pos)>0.015)){S.trail.push([+pos.lat.toFixed(6),+pos.lon.toFixed(6),Date.now()]);if(S.trail.length>6000)S.trail.splice(0,1000);trailLine.addLatLng([pos.lat,pos.lon]);if(S.trail.length%5===0)save()}
     if(follow)map.setView([pos.lat,pos.lon],Math.max(map.getZoom(),16),{animate:true});
     if((planOnFix||(first&&!S.planKm&&!S.stops.some(z=>z.carregado)))&&S.stops.some(s=>s.status==='pend')){const q=!planOnFix;planOnFix=false;plan(q)}
-    checkArrive();drawRoute();renderStats();
+    {const c=document.getElementById('carIc');if(c&&heading!=null)c.style.transform='rotate('+heading+'deg)'}checkArrive();drawRoute();renderStats();
   },e=>{if(planOnFix){planOnFix=false;plan()}$('gps').textContent=e.code===1?'GPS sem permissão':'GPS sem sinal';$('gps').className='';if(e.code===1){watchId=null;toast('Permita a localização para este site nas configurações do navegador.')}},{enableHighAccuracy:true,maximumAge:3000,timeout:20000});
   keepAwake();
 }
@@ -369,14 +369,14 @@ function render(){
   const pend=S.stops.filter(s=>s.status==='pend'),nx=pend.find(x=>!x.skip)||pend[0];
   if(nx){const i=S.stops.indexOf(nx)+1;$('nTag').textContent='Próxima: '+i+'ª parada · '+(nx.bairro||'sem bairro');$('nNm').textContent=nx.nomes.join(', ')||'Entrega';$('nAd').textContent=nx.end;
     $('nMt').innerHTML=[nx.pacotes.length>1?nx.pacotes.length+' pacotes neste endereço':'1 pacote',(l=>l.length?'manifesto nº '+l.map(esc).join(', '):'')(nx.pacotes.map(p=>p.n).filter(Boolean)),!has(nx)?'<span class="warn">não achado no mapa</span>':nx.prec==='bairro'?'<span class="warn">posição só pelo bairro</span>':''].filter(Boolean).join(' · ');
-    $('nActs').innerHTML='<a class="btn gm" href="'+esc(gm(nx))+'" target="_blank" rel="noopener">Google Maps</a><a class="btn wz" href="'+esc(wz(nx))+'" target="_blank" rel="noopener">Waze</a><button class="ok" data-a="done" data-id="'+nx.id+'">Entregue</button><button data-a="fail" data-id="'+nx.id+'">Não entregue</button><button data-a="skip" data-id="'+nx.id+'">Pular</button>';}
+    $('nActs').innerHTML='<a class="btn wz" style="flex:2;font-size:19px" href="'+esc(wz(nx))+'" target="_blank" rel="noopener">▶ Ir com Waze</a><a class="btn gm" href="'+esc(gm(nx))+'" target="_blank" rel="noopener">Google Maps</a><button class="ok" data-a="done" data-id="'+nx.id+'">Entregue</button><button data-a="fail" data-id="'+nx.id+'">Não entregue</button><button data-a="skip" data-id="'+nx.id+'">Pular</button>';}
   else{$('nTag').textContent=S.stops.length?'Rota concluída':'Próxima entrega';$('nNm').textContent=S.stops.length?'Todas as entregas feitas':'Sem entregas';$('nAd').textContent=S.stops.length?'Bom trabalho.':'Adicione as entregas na aba Adicionar.';$('nMt').textContent='';$('nActs').innerHTML=''}
   // lista
   let h='',lb=null,n=0,gc=-1;
   for(const s of S.stops){n++;const b=s.status==='pend'?(s.bairro||'Sem bairro'):'Finalizadas';
     if(b!==lb){gc++;const cnt=S.stops.filter(x=>(x.status==='pend'?(x.bairro||'Sem bairro'):'Finalizadas')===b).length;h+='<div class="grp"><span class="pin '+(b==='Finalizadas'?'done':'pend')+'" style="width:14px;height:14px;border:0"></span>'+esc(b)+' · '+cnt+'</div>';lb=b}
     h+='<div class="it '+s.status+'" data-s="'+srch(s)+'"><div class="n">'+n+'º</div><div class="t" data-a="show" data-id="'+s.id+'"><b>'+esc(s.nomes.join(', ')||'Entrega')+(s.pacotes.length>1?' ('+s.pacotes.length+' pacotes)':'')+'</b>'+mfTxt(s)+'<small>'+esc(s.end)+(s.bairro&&!s.baiAuto?' · '+esc(s.bairro):'')+(s.out?' · <b>fora da rota (não está com você)</b>':'')+(s.baiAuto?' · bairro provável':'')+(!has(s)?' · não achado no mapa':s.duvida?' · ⚠ posição duvidosa, confira':s.prec==='bairro'?' · posição aproximada':'')+'</small></div><div>'+
-      (s.status==='pend'?'<a class="btn" style="min-height:38px;padding:4px 10px;font-size:13px" href="'+esc(gmSearch(s))+'" target="_blank" rel="noopener">Ver no Maps</a> <button data-a="edit" data-id="'+s.id+'">Editar</button> <button class="ok" data-a="done" data-id="'+s.id+'">Entregue</button> <button data-a="out" data-id="'+s.id+'" style="font-size:13px">Não está comigo</button>':'<button data-a="reopen" data-id="'+s.id+'">Voltar</button>')+'</div></div>'+(editId===s.id?'<div class="ed"><label>Endereço</label><input id="eEnd" value="'+esc(s.end)+'"><label>Bairro</label><input id="eBai" list="bais" value="'+esc(s.bairro)+'"><label>Posição exata (opcional): cole o link do Google Maps ou as coordenadas, ex. -6.07, -49.90</label><input id="eLL" inputmode="decimal" value="'+(has(s)&&s.prec==='manual'?s.lat+', '+s.lon:'')+'"><div class="row"><button class="pri" data-a="save" data-id="'+s.id+'">Salvar e recalcular</button><button data-a="cancel" data-id="'+s.id+'">Cancelar</button></div></div>':'')}
+      (s.status==='pend'?'<a class="btn" style="min-height:38px;padding:4px 10px;font-size:13px" href="'+esc(wz(s))+'" target="_blank" rel="noopener">Ir com Waze</a> <a class="btn" style="min-height:38px;padding:4px 10px;font-size:13px" href="'+esc(gmSearch(s))+'" target="_blank" rel="noopener">Ver no Maps</a> <button data-a="edit" data-id="'+s.id+'">Editar</button> <button class="ok" data-a="done" data-id="'+s.id+'">Entregue</button> <button data-a="out" data-id="'+s.id+'" style="font-size:13px">Não está comigo</button>':'<button data-a="reopen" data-id="'+s.id+'">Voltar</button>')+'</div></div>'+(editId===s.id?'<div class="ed"><label>Endereço</label><input id="eEnd" value="'+esc(s.end)+'"><label>Bairro</label><input id="eBai" list="bais" value="'+esc(s.bairro)+'"><label>Posição exata (opcional): cole o link do Google Maps ou as coordenadas, ex. -6.07, -49.90</label><input id="eLL" inputmode="decimal" value="'+(has(s)&&s.prec==='manual'?s.lat+', '+s.lon:'')+'"><div class="row"><button class="pri" data-a="save" data-id="'+s.id+'">Salvar e recalcular</button><button data-a="cancel" data-id="'+s.id+'">Cancelar</button></div></div>':'')}
   $('list').innerHTML=h||'<p class="note">Nenhuma entrega ainda.</p>';
   {const numOf=new Map(S.stops.map((x,i)=>[x.id,i+1]));const pd=S.stops.filter(x=>x.status==='pend');let g='';
    if(pd.length){const k=Math.ceil(pd.length/3),bl=[pd.slice(0,k),pd.slice(k,2*k),pd.slice(2*k)].filter(b=>b.length);
@@ -506,9 +506,9 @@ async function saveTiles(manual){
 $('bTiles').addEventListener('click',()=>{$('tileMsg').textContent='Salvando mapa…';saveTiles(true)});
 render();setTimeout(fitAll,50);checkImport();
 // correções enviadas pelo Claude (aplicadas uma vez, sem mudar a ordem nem as marcações)
-{const FIX=[{id:'d1217-m50',n:'50',rua:/n[ií]quel/i,out:true}];S.fixes=S.fixes||[];let mudou=0;
- for(const f of FIX){if(S.fixes.includes(f.id)||Date.now()>Date.parse('2026-12-18T03:00:00Z'))continue;for(const x of S.stops){if(x.status==='pend'&&x.pacotes.some(p=>String(p.n)===f.n)&&f.rua.test(x.end)&&x.pacotes.length===1){x.status='fail';x.out=true;x.at=Date.now();mudou++}}S.fixes.push(f.id)}
- if(mudou){save();render();setTimeout(()=>toast('Atualizado: pacote do manifesto nº 50 (Rua do Níquel) tirado da rota. Agora são 49 pacotes. Os números e as marcações do carro não mudaram.'),800)}}
+{const FIX=[{id:'d1217-m50',n:'50',rua:/n[ií]quel/i,out:true},{id:'d1217-m16',n:'16',rua:/camet/i,done:true},{id:'d1217-m26',n:'26',rua:/5100/,done:true}];S.fixes=S.fixes||[];let mudou=0;
+ for(const f of FIX){if(S.fixes.includes(f.id)||Date.now()>Date.parse('2026-12-18T03:00:00Z'))continue;for(const x of S.stops){if(x.status==='pend'&&x.pacotes.some(p=>String(p.n)===f.n)&&f.rua.test(x.end)&&x.pacotes.length===1){if(f.done){x.status='done'}else{x.status='fail';x.out=true}x.at=Date.now();mudou++}}S.fixes.push(f.id)}
+ if(mudou){save();render();setTimeout(()=>toast('Atualizado pelo Claude: '+mudou+' parada(s) corrigida(s) (entregas já feitas / pacote fora da rota). Os números não mudaram.'),800)}}
 if(S.stops.some(s=>!has(s)&&!s.tried))geocodeAll().then(()=>plan(true));else drawRoute();
 if(navigator.permissions)navigator.permissions.query({name:'geolocation'}).then(p=>{if(p.state==='granted')gpsOn()}).catch(()=>{});
 }
