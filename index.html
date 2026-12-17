@@ -70,6 +70,8 @@ label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
 #imp button{min-height:38px}
 .mapbtn{position:absolute;right:10px;z-index:500;width:46px;height:46px;border-radius:50%;padding:0;font-size:20px;box-shadow:0 1px 6px #0005;background:#fff;color:#111;border:0}
 #wrap{position:relative;flex:1 1 50%;display:flex;flex-direction:column}
+#loadBox{border:2px solid #ffd400;border-radius:12px;padding:8px 10px;margin:4px 0 12px}#loadBox summary{font-weight:800;cursor:pointer;padding:4px 0}
+.lb{margin:10px 0 4px;font-weight:800;font-size:14px;padding:6px 8px;border-radius:8px;background:#ffd40033}.lr{display:flex;gap:8px;align-items:center;padding:6px 2px;border-bottom:1px solid var(--line)}.lr input{width:22px;height:22px;flex:none}.lr .n{min-width:40px;font-weight:800;font-size:18px}.lr small{display:block;color:var(--mut)}.lr.feito{opacity:.45;text-decoration:line-through}
 </style>
 </head>
 <body>
@@ -90,7 +92,7 @@ label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
 <div class="row"><button id="bPlan" class="pri">Recalcular daqui</button><button id="bGps">Ligar GPS</button></div>
 <p class="note" id="geoMsg"></p>
 </div>
-<div class="pane" id="p-lista"><div id="list"></div></div>
+<div class="pane" id="p-lista"><details id="loadBox"><summary>🚚 Arrumar o carro na ordem da rota</summary><div id="load"></div></details><div id="list"></div></div>
 <div class="pane" id="p-add">
 <label for="aNome">Nome</label><input id="aNome" autocomplete="off">
 <label for="aEnd">Endereço</label><input id="aEnd" autocomplete="off" placeholder="Rua, número">
@@ -352,6 +354,18 @@ function render(){
     h+='<div class="it '+s.status+'"><div class="n">'+n+'º</div><div class="t" data-a="show" data-id="'+s.id+'"><b>'+esc(s.nomes.join(', ')||'Entrega')+(s.pacotes.length>1?' ('+s.pacotes.length+' pacotes)':'')+'</b><small>'+esc(s.end)+(s.baiAuto?' · bairro provável':'')+(!has(s)?' · não achado no mapa':s.duvida?' · ⚠ posição duvidosa, confira':s.prec==='bairro'?' · posição aproximada':'')+'</small></div><div>'+
       (s.status==='pend'?'<a class="btn" style="min-height:38px;padding:4px 10px;font-size:13px" href="'+esc(gmSearch(s))+'" target="_blank" rel="noopener">Ver no Maps</a> <button data-a="edit" data-id="'+s.id+'">Editar</button> <button class="ok" data-a="done" data-id="'+s.id+'">Entregue</button>':'<button data-a="reopen" data-id="'+s.id+'">Voltar</button>')+'</div></div>'+(editId===s.id?'<div class="ed"><label>Endereço</label><input id="eEnd" value="'+esc(s.end)+'"><label>Bairro</label><input id="eBai" list="bais" value="'+esc(s.bairro)+'"><label>Posição exata (opcional): cole o link do Google Maps ou as coordenadas, ex. -6.07, -49.90</label><input id="eLL" inputmode="decimal" value="'+(has(s)&&s.prec==='manual'?s.lat+', '+s.lon:'')+'"><div class="row"><button class="pri" data-a="save" data-id="'+s.id+'">Salvar e recalcular</button><button data-a="cancel" data-id="'+s.id+'">Cancelar</button></div></div>':'')}
   $('list').innerHTML=h||'<p class="note">Nenhuma entrega ainda.</p>';
+  {const numOf=new Map(S.stops.map((x,i)=>[x.id,i+1]));const pd=S.stops.filter(x=>x.status==='pend');let g='';
+   if(pd.length){const k=Math.ceil(pd.length/3),bl=[pd.slice(0,k),pd.slice(k,2*k),pd.slice(2*k)].filter(b=>b.length);
+    const tot=pd.reduce((a,x)=>a+x.pacotes.length,0),dn=pd.filter(x=>x.carregado).length;
+    g+='<p class="note">Escreva com caneta o <b>número da parada</b> em cada pacote. Depois coloque no carro nesta ordem, de cima para baixo nesta lista: as últimas paradas vão primeiro, lá no <b>fundo</b>, e as primeiras ficam por último, <b>perto da porta</b>. Pacotes do mesmo dono no mesmo endereço estão juntos: prenda com elástico ou fita. Marque cada um ao guardar. ('+dn+'/'+pd.length+' paradas guardadas, '+tot+' pacotes)</p>';
+    const nomes=['FRENTE · perto da porta (sai primeiro)','MEIO','FUNDO · guarde primeiro (sai por último)'];
+    for(let bi=bl.length-1;bi>=0;bi--){const b=bl[bi],a=numOf.get(b[0].id),z=numOf.get(b[b.length-1].id);
+     g+='<div class="lb">'+(bl.length===1?'Todas':nomes[bl.length===2?(bi?2:0):bi])+' · paradas '+a+'º a '+z+'º</div>';
+     for(const x of [...b].reverse()){const pk=x.pacotes.map(p=>p.n?'nº '+esc(p.n):'').filter(Boolean).join(', ');
+      g+='<label class="lr'+(x.carregado?' feito':'')+'"><input type="checkbox" data-load="'+x.id+'"'+(x.carregado?' checked':'')+'><span class="n">'+numOf.get(x.id)+'º</span><span><b>'+esc(x.nomes.join(', ')||'Entrega')+'</b> · '+x.pacotes.length+(x.pacotes.length>1?' pacotes':' pacote')+'<small>'+esc(x.end)+' · '+esc(x.bairro||'')+(pk?' · manifesto '+pk:'')+'</small></span></label>'}}
+    g+='<div class="row"><button data-loadclr="1">Desmarcar tudo</button></div><p class="note">Se recalcular a rota, os números mudam: confira esta lista de novo antes de sair.</p>'}
+   else g='<p class="note">Nenhuma entrega pendente.</p>';
+   $('load').innerHTML=g}
   $('bais').innerHTML=[...new Set([...S.ordem,...KNOWN])].map(b=>'<option value="'+esc(b)+'">').join('');
   {const pb=[...new Set(S.stops.filter(x=>x.status==='pend').map(x=>x.bairro||'Sem bairro'))];const sorted=[...pb].sort((a,b)=>gIndex(a)-gIndex(b));
    $('first').innerHTML='<option value="auto">O mais perto de onde estou</option>'+sorted.map(b=>'<option value="'+esc(b)+'">'+esc(b)+'</option>').join('');$('first').value=S.first&&pb.includes(S.first)?S.first:'auto';
@@ -391,6 +405,8 @@ $('bBulk').addEventListener('click',async()=>{if(await linkImport())return;const
 $('bReplace').addEventListener('click',async()=>{if(await linkImport())return;const it=parseBulk($('bulk').value);if(!it.length)return toast('Cole a lista do dia primeiro.');addItems(it,true);$('bulk').value=''});
 $('bSaveCfg').addEventListener('click',()=>{S.ordem=$('ordem').value.split('\n').map(x=>x.trim()).filter(Boolean);S.cidade=$('cidade').value.trim()||'Parauapebas, PA';S.kml=+$('kml').value||10;S.colinha=$('colinha').checked;{const v=$('base').value.replace(/.*!3d(-?[\d.]+)!4d(-?[\d.]+).*/,'$1,$2'),m=v.match(/(-?\d{1,2}[.,]\d+)\s*[,; ]\s*(-?\d{1,3}[.,]\d+)/);S.base=m?{lat:+m[1].replace(',','.'),lon:+m[2].replace(',','.')}:null}S.stops.forEach(s=>{if(s.baiAuto)return;const b=bairroOf(s.bairro);if(b)s.bairro=b});save();plan()});
 $('bTrail').addEventListener('click',()=>{S.trail=[];save();drawMap();renderStats();toast('Trajeto apagado.')});
+$('load').addEventListener('change',e=>{const id=e.target.dataset.load;if(!id)return;const x=S.stops.find(z=>z.id===id);if(x){x.carregado=e.target.checked;save();render()}});
+$('load').addEventListener('click',e=>{if(e.target.dataset.loadclr){S.stops.forEach(x=>delete x.carregado);save();render()}});
 $('bClearDone').addEventListener('click',()=>{push();S.stops=S.stops.filter(s=>s.status==='pend');save();render();toast('Entregues tiradas da lista.',true)});
 $('bClear').addEventListener('click',()=>{push();S.stops=[];S.trail=[];save();render();drawRoute();toast('Tudo apagado.',true)});
 
