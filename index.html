@@ -170,7 +170,7 @@ const keyOf=s=>norm(s.end.split('/')[0]).replace(/\b(rua|avenida|av|r|n|s n|sn|a
 function addItems(items,replace){
   push();if(replace){S.stops=[];S.trail=[]}
   let add=0,merged=0;
-  for(const o of items){const s=mkStop(o);if(!s.end)continue;const k=keyOf(s);const ex=S.stops.find(x=>x.status==='pend'&&keyOf(x)===k);
+  for(const o of items){const s=mkStop(o);if(!s.end)continue;{const L=(S.learned||{})[keyOf(s)];if(L){s.lat=L.lat;s.lon=L.lon;s.prec='manual';s.tried=true}}const k=keyOf(s);const ex=S.stops.find(x=>x.status==='pend'&&keyOf(x)===k);
     if(ex){ex.pacotes.push(...s.pacotes);for(const nm of s.nomes)if(!ex.nomes.some(z=>norm(z)===norm(nm)))ex.nomes.push(nm);merged++}else{S.stops.push(s);add++}}
   save();render();
   toast(add+' parada(s) adicionadas'+(merged?', '+merged+' pacote(s) juntados no mesmo endereço':'')+'.',true);
@@ -354,6 +354,7 @@ const srch=x=>esc(norm([x.nomes.join(' '),x.end,x.bairro,...x.pacotes.map(p=>p.n
 const mfTxt=s=>{const l=s.pacotes.map(p=>p.n).filter(Boolean);const dif=s.pacotes.filter(p=>p.mn&&!norm(p.nome).startsWith(norm(p.mn).slice(0,6))).map(p=>'nº '+esc(p.n)+' = "'+esc(p.mn)+'"');const aw=s.pacotes.map(p=>p.awb).filter(Boolean);return (l.length?'<span class="mf">📦 Manifesto nº '+l.map(esc).join(', ')+'</span>':'')+(dif.length?'<span class="mfx">⚠ No manifesto está com outro nome: '+dif.join(', ')+'</span>':'')+(aw.length?'<span class="mfx">Código: '+aw.map(esc).join(', ')+'</span>':'')};
 const gmSearch=s=>'https://www.google.com/maps/search/'+encodeURIComponent(cleanStreet(s.end).replace(/,\s*(\d+)\s*$/,' número $1')+(s.bairro?', '+s.bairro:'')+', '+S.cidade)+'/@-6.07,-49.90,14z';
 const gm=s=>'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(navQ(s));
+const wzT=s=>'https://waze.com/ul?q='+encodeURIComponent(cleanStreet(s.end)+(s.bairro?', '+s.bairro:'')+', '+S.cidade)+'&navigate=yes';
 const wz=s=>exact(s)?'https://waze.com/ul?ll='+s.lat+','+s.lon+'&navigate=yes':'https://waze.com/ul?q='+encodeURIComponent(navQ(s))+'&navigate=yes';
 
 // ---------- telas ----------
@@ -369,7 +370,7 @@ function render(){
   const pend=S.stops.filter(s=>s.status==='pend'),nx=pend.find(x=>!x.skip)||pend[0];
   if(nx){const i=S.stops.indexOf(nx)+1;$('nTag').textContent='Próxima: '+i+'ª parada · '+(nx.bairro||'sem bairro');$('nNm').textContent=nx.nomes.join(', ')||'Entrega';$('nAd').textContent=nx.end;
     $('nMt').innerHTML=[nx.pacotes.length>1?nx.pacotes.length+' pacotes neste endereço':'1 pacote',(l=>l.length?'manifesto nº '+l.map(esc).join(', '):'')(nx.pacotes.map(p=>p.n).filter(Boolean)),!has(nx)?'<span class="warn">não achado no mapa</span>':nx.prec==='bairro'?'<span class="warn">posição só pelo bairro</span>':''].filter(Boolean).join(' · ');
-    $('nActs').innerHTML='<a class="btn wz" style="flex:2;font-size:19px" href="'+esc(wz(nx))+'" target="_blank" rel="noopener">▶ Ir com Waze</a><a class="btn gm" href="'+esc(gm(nx))+'" target="_blank" rel="noopener">Google Maps</a><button class="ok" data-a="done" data-id="'+nx.id+'">Entregue</button><button data-a="fail" data-id="'+nx.id+'">Não entregue</button><button data-a="skip" data-id="'+nx.id+'">Pular</button>';}
+    $('nActs').innerHTML='<a class="btn wz" style="flex:2;font-size:19px" href="'+esc(wz(nx))+'" target="_blank" rel="noopener">▶ Ir com Waze</a><a class="btn" style="font-size:14px" href="'+esc(wzT(nx))+'" target="_blank" rel="noopener">Waze pelo endereço escrito</a><a class="btn gm" href="'+esc(gm(nx))+'" target="_blank" rel="noopener">Google Maps</a><button class="ok" data-a="done" data-id="'+nx.id+'">Entregue</button><button data-a="fail" data-id="'+nx.id+'">Não entregue</button><button data-a="skip" data-id="'+nx.id+'">Pular</button><button data-a="here" data-id="'+nx.id+'" style="font-size:14px">📍 O lugar certo é aqui</button>';}
   else{$('nTag').textContent=S.stops.length?'Rota concluída':'Próxima entrega';$('nNm').textContent=S.stops.length?'Todas as entregas feitas':'Sem entregas';$('nAd').textContent=S.stops.length?'Bom trabalho.':'Adicione as entregas na aba Adicionar.';$('nMt').textContent='';$('nActs').innerHTML=''}
   // lista
   let h='',lb=null,n=0,gc=-1;
@@ -410,6 +411,7 @@ function act(a,id){
     if(m){s.lat=+m[1].replace(',','.');s.lon=+m[2].replace(',','.');s.prec='manual';s.tried=true;save();if(S.stops.some(z=>z.carregado))render(),drawRoute();else plan(true);toast('Entrega corrigida.',true)}
     else{s.lat=s.lon=null;s.prec='';s.tried=false;save();render();geocodeAll().then(()=>{if(S.stops.some(z=>z.carregado))render(),drawRoute();else plan(true);toast('Entrega corrigida.',true)})}
     return}
+  if(a==='here'){if(!pos){gpsOn();return toast('Ligando o GPS… toque de novo em 1 ou 2 segundos.')}if(pos.acc>60)return toast('O GPS está fraco (±'+Math.round(pos.acc)+' m). Espere um pouco e toque de novo.');push();s.lat=+pos.lat.toFixed(6);s.lon=+pos.lon.toFixed(6);s.prec='manual';s.tried=true;s.duvida=false;S.learned=S.learned||{};S.learned[keyOf(s)]={lat:s.lat,lon:s.lon,end:s.end,at:Date.now()};save();render();toast('Local salvo onde você está. Nas próximas vezes esse endereço já vem certo.',true);return}
   push();
   if(a==='done'||a==='fail'||a==='out'){s.status=a==='out'?'fail':a;s.out=a==='out';s.skip=false;s.at=Date.now();toast(a==='done'?'Entregue: '+(s.nomes[0]||s.end):a==='out'?'Tirada da rota: '+(s.nomes[0]||s.end)+'. Os outros números não mudaram.':'Marcada como não entregue.',true)}
   else if(a==='skip'){s.skip=true;toast('Deixada para depois. O número dela não muda.',true)}
