@@ -72,6 +72,7 @@ label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
 #wrap{position:relative;flex:1 1 50%;display:flex;flex-direction:column}
 #loadBox{border:2px solid #ffd400;border-radius:12px;padding:8px 10px;margin:4px 0 12px}#loadBox summary{font-weight:800;cursor:pointer;padding:4px 0}
 .lb{margin:10px 0 4px;font-weight:800;font-size:14px;padding:6px 8px;border-radius:8px;background:#ffd40033}.lr{display:flex;gap:8px;align-items:center;padding:6px 2px;border-bottom:1px solid var(--line)}.lr input{width:22px;height:22px;flex:none}.lr .n{min-width:40px;font-weight:800;font-size:18px}.lr small{display:block;color:var(--mut)}.lr.feito{opacity:.45;text-decoration:line-through}
+.mf{display:table;margin:3px 0 1px;padding:2px 8px;border-radius:8px;background:#ffd400;color:#111;font-weight:800;font-size:14px}
 </style>
 </head>
 <body>
@@ -282,7 +283,7 @@ function drawMap(){
   for(const s of S.stops){n++;if(!has(s))continue;const isN=nx&&s.id===nx.id;
     const nm=(s.nomes[0]||'Entrega').split(/[ (]/).filter(Boolean).slice(0,2).join(' ');
     const ic=L.divIcon({className:'',html:'<div class="pw"><div class="pin '+(isN?'nx':s.status)+'">'+n+'</div><span class="lbl '+s.status+'">'+n+'º '+esc(nm)+(s.pacotes.length>1?' ('+s.pacotes.length+')':'')+'</span></div>',iconSize:isN?[38,38]:[28,28],iconAnchor:isN?[19,19]:[14,14]});
-    L.marker([s.lat,s.lon],{icon:ic,zIndexOffset:isN?1000:s.status==='pend'?500:0}).bindPopup('<b>'+n+'. '+esc(s.nomes.join(', ')||'Entrega')+'</b><br>'+esc(s.end)+'<br>'+esc(s.bairro)+(s.pacotes.length>1?'<br>'+s.pacotes.length+' pacotes':'')).addTo(lyr)}
+    L.marker([s.lat,s.lon],{icon:ic,zIndexOffset:isN?1000:s.status==='pend'?500:0}).bindPopup('<b>'+n+'. '+esc(s.nomes.join(', ')||'Entrega')+'</b><br>'+esc(s.end)+'<br>'+esc(s.bairro)+(s.pacotes.length>1?'<br>'+s.pacotes.length+' pacotes':'')+'<br>Manifesto nº '+s.pacotes.map(p=>p.n).filter(Boolean).map(esc).join(', ')).addTo(lyr)}
   trailLine.setLatLngs(S.trail.map(p=>[p[0],p[1]]));
 }
 function fitAll(){const pts=S.stops.filter(has).map(s=>[s.lat,s.lon]);if(pos)pts.push([pos.lat,pos.lon]);if(pts.length)map.fitBounds(pts,{padding:[30,30],maxZoom:16})}
@@ -328,6 +329,7 @@ function checkArrive(){const nx=S.stops.find(s=>s.status==='pend');const near=po
 // ---------- navegacao ----------
 const exact=s=>has(s)&&(s.prec==='manual'||s.prec==='informada');
 const navQ=s=>exact(s)?s.lat+','+s.lon:cleanStreet(s.end)+(s.bairro?', '+s.bairro:'')+', '+S.cidade;
+const mfTxt=s=>{const l=s.pacotes.map(p=>p.n).filter(Boolean);return l.length?'<span class="mf">📦 Manifesto nº '+l.map(esc).join(', ')+'</span>':''};
 const gmSearch=s=>'https://www.google.com/maps/search/'+encodeURIComponent(cleanStreet(s.end).replace(/,\s*(\d+)\s*$/,' número $1')+(s.bairro?', '+s.bairro:'')+', '+S.cidade)+'/@-6.07,-49.90,14z';
 const gm=s=>'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(navQ(s));
 const wz=s=>exact(s)?'https://waze.com/ul?ll='+s.lat+','+s.lon+'&navigate=yes':'https://waze.com/ul?q='+encodeURIComponent(navQ(s))+'&navigate=yes';
@@ -344,14 +346,14 @@ function renderStats(){
 function render(){
   const pend=S.stops.filter(s=>s.status==='pend'),nx=pend[0];
   if(nx){const i=S.stops.indexOf(nx)+1;$('nTag').textContent='Próxima: '+i+'ª parada · '+(nx.bairro||'sem bairro');$('nNm').textContent=nx.nomes.join(', ')||'Entrega';$('nAd').textContent=nx.end;
-    $('nMt').innerHTML=[nx.pacotes.length>1?nx.pacotes.length+' pacotes neste endereço':'1 pacote',nx.pacotes.map(p=>p.n?'nº '+esc(p.n):'').filter(Boolean).join(', '),!has(nx)?'<span class="warn">não achado no mapa</span>':nx.prec==='bairro'?'<span class="warn">posição só pelo bairro</span>':''].filter(Boolean).join(' · ');
+    $('nMt').innerHTML=[nx.pacotes.length>1?nx.pacotes.length+' pacotes neste endereço':'1 pacote',(l=>l.length?'manifesto nº '+l.map(esc).join(', '):'')(nx.pacotes.map(p=>p.n).filter(Boolean)),!has(nx)?'<span class="warn">não achado no mapa</span>':nx.prec==='bairro'?'<span class="warn">posição só pelo bairro</span>':''].filter(Boolean).join(' · ');
     $('nActs').innerHTML='<a class="btn gm" href="'+esc(gm(nx))+'" target="_blank" rel="noopener">Google Maps</a><a class="btn wz" href="'+esc(wz(nx))+'" target="_blank" rel="noopener">Waze</a><button class="ok" data-a="done" data-id="'+nx.id+'">Entregue</button><button data-a="fail" data-id="'+nx.id+'">Não entregue</button><button data-a="skip" data-id="'+nx.id+'">Pular</button>';}
   else{$('nTag').textContent=S.stops.length?'Rota concluída':'Próxima entrega';$('nNm').textContent=S.stops.length?'Todas as entregas feitas':'Sem entregas';$('nAd').textContent=S.stops.length?'Bom trabalho.':'Adicione as entregas na aba Adicionar.';$('nMt').textContent='';$('nActs').innerHTML=''}
   // lista
   let h='',lb=null,n=0,gc=-1;
   for(const s of S.stops){n++;const b=s.status==='pend'?(s.bairro||'Sem bairro'):'Finalizadas';
     if(b!==lb){gc++;const cnt=S.stops.filter(x=>(x.status==='pend'?(x.bairro||'Sem bairro'):'Finalizadas')===b).length;h+='<div class="grp"><span class="pin '+(b==='Finalizadas'?'done':'pend')+'" style="width:14px;height:14px;border:0"></span>'+esc(b)+' · '+cnt+'</div>';lb=b}
-    h+='<div class="it '+s.status+'"><div class="n">'+n+'º</div><div class="t" data-a="show" data-id="'+s.id+'"><b>'+esc(s.nomes.join(', ')||'Entrega')+(s.pacotes.length>1?' ('+s.pacotes.length+' pacotes)':'')+'</b><small>'+esc(s.end)+(s.baiAuto?' · bairro provável':'')+(!has(s)?' · não achado no mapa':s.duvida?' · ⚠ posição duvidosa, confira':s.prec==='bairro'?' · posição aproximada':'')+'</small></div><div>'+
+    h+='<div class="it '+s.status+'"><div class="n">'+n+'º</div><div class="t" data-a="show" data-id="'+s.id+'"><b>'+esc(s.nomes.join(', ')||'Entrega')+(s.pacotes.length>1?' ('+s.pacotes.length+' pacotes)':'')+'</b>'+mfTxt(s)+'<small>'+esc(s.end)+(s.bairro&&!s.baiAuto?' · '+esc(s.bairro):'')+(s.baiAuto?' · bairro provável':'')+(!has(s)?' · não achado no mapa':s.duvida?' · ⚠ posição duvidosa, confira':s.prec==='bairro'?' · posição aproximada':'')+'</small></div><div>'+
       (s.status==='pend'?'<a class="btn" style="min-height:38px;padding:4px 10px;font-size:13px" href="'+esc(gmSearch(s))+'" target="_blank" rel="noopener">Ver no Maps</a> <button data-a="edit" data-id="'+s.id+'">Editar</button> <button class="ok" data-a="done" data-id="'+s.id+'">Entregue</button>':'<button data-a="reopen" data-id="'+s.id+'">Voltar</button>')+'</div></div>'+(editId===s.id?'<div class="ed"><label>Endereço</label><input id="eEnd" value="'+esc(s.end)+'"><label>Bairro</label><input id="eBai" list="bais" value="'+esc(s.bairro)+'"><label>Posição exata (opcional): cole o link do Google Maps ou as coordenadas, ex. -6.07, -49.90</label><input id="eLL" inputmode="decimal" value="'+(has(s)&&s.prec==='manual'?s.lat+', '+s.lon:'')+'"><div class="row"><button class="pri" data-a="save" data-id="'+s.id+'">Salvar e recalcular</button><button data-a="cancel" data-id="'+s.id+'">Cancelar</button></div></div>':'')}
   $('list').innerHTML=h||'<p class="note">Nenhuma entrega ainda.</p>';
   {const numOf=new Map(S.stops.map((x,i)=>[x.id,i+1]));const pd=S.stops.filter(x=>x.status==='pend');let g='';
