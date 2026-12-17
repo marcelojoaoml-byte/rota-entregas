@@ -322,7 +322,7 @@ async function drawRoute(){
   if(!ok){ll=pts.map(p=>[p.lat,p.lon]);dist=null}
   if(lastRoute.key!==key)return;
   if(routeLine)map.removeLayer(routeLine);
-  routeLine=L.polyline(ll,{color:'#16a34a',weight:6,opacity:.8,dashArray:dist==null?'8 8':null}).addTo(map);routeLine.bringToBack();
+  routeLine=L.polyline(ll,{color:'#16a34a',weight:6,opacity:.8,dashArray:dist==null?'8 8':null});/* linha não aparece: quem guia é o Waze */
   S.routeKm=dist;S.routeFor=pend.length;renderStats();
 }
 
